@@ -24,13 +24,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gocql/gocql"
+	gocql "github.com/apache/cassandra-gocql-driver/v2"
 	dbaasbase "github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3"
 	"github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3/cache"
 	basemodel "github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3/model"
 	"github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3/model/rest"
 	. "github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3/testutils"
-	"github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client/v3/model"
+	"github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client/v4/model"
 	"github.com/netcracker/qubership-core-lib-go/v3/configloader"
 	"github.com/netcracker/qubership-core-lib-go/v3/security"
 	"github.com/netcracker/qubership-core-lib-go/v3/serviceloader"
@@ -491,6 +491,7 @@ func newCQLMockSession(t *testing.T, done <-chan struct{}, failFirstCheck ...boo
 	cfg.NumConns = 1
 	cfg.DisableInitialHostLookup = true
 	cfg.ConnectTimeout = 5 * time.Second
+	cfg.ProtoVersion = 4
 	session, err := cfg.CreateSession()
 	require.NoError(t, err)
 	t.Cleanup(session.Close)
@@ -777,6 +778,7 @@ func TestCreateNewSession_TlsVerificationUsesContactPointHostname(t *testing.T) 
 	client.clusterConfig.NumConns = 1
 	client.clusterConfig.ConnectTimeout = 5 * time.Second
 	client.clusterConfig.Timeout = 5 * time.Second
+	client.clusterConfig.ProtoVersion = 4
 
 	sessionRaw, err := client.createNewSession(context.Background(), classifier)()
 	require.NoError(t, err,
@@ -873,25 +875,36 @@ func startTLSCQLMock(t *testing.T, done <-chan struct{}) (int, *tls.Config) {
 
 	listener, err := net.Listen("tcp", tlsMockNodeAddress+":0")
 	require.NoError(t, err)
+	port := listener.Addr().(*net.TCPAddr).Port
+	// Driver v2 resolves localhost to ::1 before 127.0.0.1. The mock has to accept both.
+	v6Listener, err := net.Listen("tcp", fmt.Sprintf("[::1]:%d", port))
+	require.NoError(t, err)
 
-	tlsListener := tls.NewListener(listener, &tls.Config{
+	serverTLS := &tls.Config{
 		Certificates: []tls.Certificate{serverCert},
 		MinVersion:   tls.VersionTLS12,
+	}
+	tlsListener := tls.NewListener(listener, serverTLS)
+	tlsV6Listener := tls.NewListener(v6Listener, serverTLS)
+	t.Cleanup(func() {
+		tlsListener.Close()
+		tlsV6Listener.Close()
 	})
-	t.Cleanup(func() { tlsListener.Close() })
 
 	var checkFailed atomic.Bool
-	go func() {
+	accept := func(ln net.Listener) {
 		for {
-			conn, acceptErr := tlsListener.Accept()
+			conn, acceptErr := ln.Accept()
 			if acceptErr != nil {
 				return
 			}
 			go serveCQLMock(conn, done, false, &checkFailed)
 		}
-	}()
+	}
+	go accept(tlsListener)
+	go accept(tlsV6Listener)
 
-	return listener.Addr().(*net.TCPAddr).Port, &tls.Config{RootCAs: rootCAs}
+	return port, &tls.Config{RootCAs: rootCAs}
 }
 
 // tlsDbaasClientStub returns a logical db that asks for a secured connection and

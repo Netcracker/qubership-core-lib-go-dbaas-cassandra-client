@@ -10,6 +10,8 @@
 This module provides convenient way of interaction with **cassandra** databases provided by dbaas-aggregator.
 `Cassandra dbaas go client` supports _multi-tenancy_ and can work with both _service_ and _tenant_ databases.
 
+v4 is a new module path. It is not a drop-in replacement for v3. See [Changelog](CHANGELOG.md). Driver v1 to v2 breaking changes are in [Upgrading from v1.x to v2.x](https://github.com/apache/cassandra-gocql-driver/blob/v2.2.0/UPGRADE_GUIDE.md).
+
 - [Install](#install)
 - [Usage](#usage)
     * [CassandraDbClient](#cassandradbclient)
@@ -22,7 +24,7 @@ This module provides convenient way of interaction with **cassandra** databases 
 
 To get cassandra dbaas client do:
 ```go
-    go get github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client
+    go get github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client/v4@<latest released version>
 ```
 
 ## Usage
@@ -219,9 +221,9 @@ import (
     dbaasbase "github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3"
     "github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3/model"
     "github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3/model/rest"
-	cassandradbaas "github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client"
+	cassandradbaas "github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client/v4"
 	"github.com/netcracker/qubership-core-lib-go/v3/context-propagation/baseprovider/tenant"
-    "github.com/gocql/gocql"
+    gocql "github.com/apache/cassandra-gocql-driver/v2"
 )
 
 var logger logging.Logger
