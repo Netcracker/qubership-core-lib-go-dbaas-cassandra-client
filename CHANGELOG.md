@@ -13,3 +13,7 @@ v3 stays on `github.com/gocql/gocql` v1 and is not compatible with v4.
 - `CassandraDbClient.GetSession` returns `*gocql.Session` from driver v2.
 
 `NewClient`, `ServiceDatabase`, `TenantDatabase`, `GetCassandraClient` and `GetSession` keep the same names and the same roles.
+
+### Runtime
+
+- Password authentication keeps the v1 authenticator allowlist. Driver v2 would send the DBaaS password to any server authenticator when `AllowedAuthenticators` is empty.
