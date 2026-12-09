@@ -799,6 +799,16 @@ func TestCreateNewSession_RejectsUnlistedAuthenticator(t *testing.T) {
 	require.Error(t, err)
 	_, _, err = auth.Challenge([]byte("org.apache.cassandra.auth.PasswordAuthenticator"))
 	require.NoError(t, err)
+
+	original := v1AllowedAuthenticators[0]
+	auth.AllowedAuthenticators[0] = "com.apache.cassandra.auth.FakeAuthenticator"
+	require.Equal(t, original, v1AllowedAuthenticators[0])
+
+	_, err = client.createNewSession(context.Background(), classifier)()
+	require.Error(t, err)
+	next, ok := client.clusterConfig.Authenticator.(*gocql.PasswordAuthenticator)
+	require.True(t, ok)
+	require.Equal(t, original, next.AllowedAuthenticators[0])
 }
 
 func TestCreateNewSession_TlsVerificationUsesContactPointHostname(t *testing.T) {

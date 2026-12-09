@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"slices"
 	"time"
 
 	gocql "github.com/apache/cassandra-gocql-driver/v2"
@@ -125,7 +126,7 @@ func (c *cassandraDbClient) createNewSession(ctx context.Context, classifier map
 		c.clusterConfig.Authenticator = &gocql.PasswordAuthenticator{
 			Username:              username,
 			Password:              password,
-			AllowedAuthenticators: v1AllowedAuthenticators,
+			AllowedAuthenticators: slices.Clone(v1AllowedAuthenticators),
 		}
 		logger.Debug("Build gocql session for cassandra database with classifier %+v. Contact points: %s.", classifier, contactPoints)
 		session, err := c.clusterConfig.CreateSession()
