@@ -10,7 +10,7 @@
 This module provides convenient way of interaction with **cassandra** databases provided by dbaas-aggregator.
 `Cassandra dbaas go client` supports _multi-tenancy_ and can work with both _service_ and _tenant_ databases.
 
-v4 is a new module path. It is not a drop-in replacement for v3. See [Changelog](CHANGELOG.md). Driver v1 to v2 breaking changes are in [Upgrading from v1.x to v2.x](https://github.com/apache/cassandra-gocql-driver/blob/v2.2.0/UPGRADE_GUIDE.md).
+The major version was incremented because driver `github.com/apache/cassandra-gocql-driver/v2` is incompatible with code base written against `github.com/gocql/gocql` v1. See [Changelog](CHANGELOG.md) and [Upgrading from v1.x to v2.x](https://github.com/apache/cassandra-gocql-driver/blob/v2.2.0/UPGRADE_GUIDE.md).
 
 - [Install](#install)
 - [Usage](#usage)

@@ -3,7 +3,7 @@
 ## v4
 
 Module path is `github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client/v4`.
-v3 stays on `github.com/gocql/gocql` v1 and is not compatible with v4.
+The major version was incremented because driver `github.com/apache/cassandra-gocql-driver/v2` is incompatible with code base written against `github.com/gocql/gocql` v1.
 
 ### Breaking
 
@@ -16,4 +16,4 @@ v3 stays on `github.com/gocql/gocql` v1 and is not compatible with v4.
 
 ### Runtime
 
-- Password authentication keeps the v1 authenticator allowlist. Driver v2 would send the DBaaS password to any server authenticator when `AllowedAuthenticators` is empty.
+- Password authentication keeps the driver v1 authenticator allowlist. Driver v2 would send the DBaaS password to any server authenticator when `AllowedAuthenticators` is empty.
