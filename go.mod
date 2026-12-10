@@ -1,9 +1,9 @@
-module github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client/v3
+module github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client/v4
 
 go 1.26.5
 
 require (
-	github.com/gocql/gocql v1.7.0
+	github.com/apache/cassandra-gocql-driver/v2 v2.2.0
 	github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3 v3.9.0
 	github.com/netcracker/qubership-core-lib-go/v3 v3.16.0
 	github.com/stretchr/testify v1.12.1
@@ -33,9 +33,7 @@ require (
 	github.com/go-pkgz/expirable-cache/v3 v3.2.0 // indirect
 	github.com/go-viper/mapstructure/v2 v2.4.0 // indirect
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
-	github.com/golang/snappy v0.0.3 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/hailocab/go-hostpool v0.0.0-20160125115350-e80d13ce29ed // indirect
 	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/knadh/koanf/maps v0.1.3 // indirect
 	github.com/knadh/koanf/parsers/yaml v1.1.1 // indirect

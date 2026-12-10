@@ -12,6 +12,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"io/ioutil"
@@ -24,13 +25,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gocql/gocql"
+	gocql "github.com/apache/cassandra-gocql-driver/v2"
 	dbaasbase "github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3"
 	"github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3/cache"
 	basemodel "github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3/model"
 	"github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3/model/rest"
 	. "github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3/testutils"
-	"github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client/v3/model"
+	"github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client/v4/model"
 	"github.com/netcracker/qubership-core-lib-go/v3/configloader"
 	"github.com/netcracker/qubership-core-lib-go/v3/security"
 	"github.com/netcracker/qubership-core-lib-go/v3/serviceloader"
@@ -491,6 +492,7 @@ func newCQLMockSession(t *testing.T, done <-chan struct{}, failFirstCheck ...boo
 	cfg.NumConns = 1
 	cfg.DisableInitialHostLookup = true
 	cfg.ConnectTimeout = 5 * time.Second
+	cfg.ProtoVersion = 4
 	session, err := cfg.CreateSession()
 	require.NoError(t, err)
 	t.Cleanup(session.Close)
@@ -756,6 +758,59 @@ const (
 // tls.Config.ServerName and crypto/tls verifies it against the certificate IP SANs
 // instead of the DNS SANs. A service certificate carrying only a DNS SAN is therefore
 // rejected, every per-node handshake fails, the pool stays empty and no session is built.
+type authenticatorDbaasStub struct{}
+
+func (authenticatorDbaasStub) GetOrCreateDb(context.Context, string, map[string]interface{}, rest.BaseDbParams) (*basemodel.LogicalDb, error) {
+	return &basemodel.LogicalDb{
+		ConnectionProperties: map[string]interface{}{
+			"keyspace":      "k",
+			"contactPoints": []interface{}{"127.0.0.1"},
+			"port":          float64(1),
+			"username":      "u",
+			"password":      "p",
+		},
+	}, nil
+}
+
+func (authenticatorDbaasStub) GetConnection(context.Context, string, map[string]interface{}, rest.BaseDbParams) (map[string]interface{}, error) {
+	return nil, errors.New("unused")
+}
+
+func TestCreateNewSession_RejectsUnlistedAuthenticator(t *testing.T) {
+	classifier := map[string]interface{}{"scope": "service"}
+	cluster := gocql.NewCluster()
+	cluster.DisableInitialHostLookup = true
+	cluster.ConnectTimeout = 100 * time.Millisecond
+	cluster.ReconnectionPolicy = &gocql.ConstantReconnectionPolicy{MaxRetries: 0, Interval: time.Millisecond}
+	client := &cassandraDbClient{
+		clusterConfig: cluster,
+		dbaasClient:   authenticatorDbaasStub{},
+		params: model.DbParams{
+			Classifier: func(context.Context) map[string]interface{} { return classifier },
+		},
+	}
+
+	_, err := client.createNewSession(context.Background(), classifier)()
+	require.Error(t, err)
+
+	auth, ok := client.clusterConfig.Authenticator.(*gocql.PasswordAuthenticator)
+	require.True(t, ok)
+	_, _, err = auth.Challenge([]byte("com.apache.cassandra.auth.FakeAuthenticator"))
+	require.Error(t, err)
+	_, _, err = auth.Challenge([]byte("org.apache.cassandra.auth.PasswordAuthenticator"))
+	require.NoError(t, err)
+
+	original := v1AllowedAuthenticators[0]
+	auth.AllowedAuthenticators[0] = "com.apache.cassandra.auth.FakeAuthenticator"
+	require.Equal(t, original, v1AllowedAuthenticators[0])
+
+	_, err = client.createNewSession(context.Background(), classifier)()
+	require.Error(t, err)
+	next, ok := client.clusterConfig.Authenticator.(*gocql.PasswordAuthenticator)
+	require.True(t, ok)
+	require.Equal(t, original, next.AllowedAuthenticators[0])
+}
+
 func TestCreateNewSession_TlsVerificationUsesContactPointHostname(t *testing.T) {
 	done := make(chan struct{})
 	defer close(done)
@@ -777,6 +832,7 @@ func TestCreateNewSession_TlsVerificationUsesContactPointHostname(t *testing.T) 
 	client.clusterConfig.NumConns = 1
 	client.clusterConfig.ConnectTimeout = 5 * time.Second
 	client.clusterConfig.Timeout = 5 * time.Second
+	client.clusterConfig.ProtoVersion = 4
 
 	sessionRaw, err := client.createNewSession(context.Background(), classifier)()
 	require.NoError(t, err,
@@ -873,25 +929,37 @@ func startTLSCQLMock(t *testing.T, done <-chan struct{}) (int, *tls.Config) {
 
 	listener, err := net.Listen("tcp", tlsMockNodeAddress+":0")
 	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	port := listener.Addr().(*net.TCPAddr).Port
+	// v2 may dial ::1 for localhost. Skip that listener when IPv6 is disabled.
+	v6Listener, v6Err := net.Listen("tcp", fmt.Sprintf("[::1]:%d", port))
+	if v6Err == nil {
+		t.Cleanup(func() { _ = v6Listener.Close() })
+	}
 
-	tlsListener := tls.NewListener(listener, &tls.Config{
+	serverTLS := &tls.Config{
 		Certificates: []tls.Certificate{serverCert},
 		MinVersion:   tls.VersionTLS12,
-	})
-	t.Cleanup(func() { tlsListener.Close() })
+	}
+	tlsListener := tls.NewListener(listener, serverTLS)
+	t.Cleanup(func() { _ = tlsListener.Close() })
 
 	var checkFailed atomic.Bool
-	go func() {
+	accept := func(ln net.Listener) {
 		for {
-			conn, acceptErr := tlsListener.Accept()
+			conn, acceptErr := ln.Accept()
 			if acceptErr != nil {
 				return
 			}
 			go serveCQLMock(conn, done, false, &checkFailed)
 		}
-	}()
+	}
+	go accept(tlsListener)
+	if v6Err == nil {
+		go accept(tls.NewListener(v6Listener, serverTLS))
+	}
 
-	return listener.Addr().(*net.TCPAddr).Port, &tls.Config{RootCAs: rootCAs}
+	return port, &tls.Config{RootCAs: rootCAs}
 }
 
 // tlsDbaasClientStub returns a logical db that asks for a secured connection and

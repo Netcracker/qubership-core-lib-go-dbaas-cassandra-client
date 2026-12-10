@@ -5,18 +5,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gocql/gocql"
-	"github.com/netcracker/qubership-core-lib-go/v3/configloader"
+	gocql "github.com/apache/cassandra-gocql-driver/v2"
 	dbaasbase "github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3"
 	. "github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3/testutils"
+	"github.com/netcracker/qubership-core-lib-go/v3/configloader"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
 
 const (
-	dbaasAgentUrlProperty    = "dbaas.agent"
-	testToken                = "test-token"
-	testTokenExpiresIn       = 300
+	dbaasAgentUrlProperty = "dbaas.agent"
+	testToken             = "test-token"
+	testTokenExpiresIn    = 300
 )
 
 var (

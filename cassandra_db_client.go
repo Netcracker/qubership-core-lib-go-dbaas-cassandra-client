@@ -4,18 +4,33 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"slices"
 	"time"
 
-	"github.com/gocql/gocql"
+	gocql "github.com/apache/cassandra-gocql-driver/v2"
 	dbaasbase "github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3"
 	"github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3/cache"
-	"github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client/v3/model"
+	"github.com/netcracker/qubership-core-lib-go-dbaas-cassandra-client/v4/model"
 	"github.com/netcracker/qubership-core-lib-go/v3/utils"
 )
 
 const (
 	checkConnectionQuery = "select release_version from system.local"
 )
+
+// v1 rejected anything outside this list. v2 sends the password when the list is empty.
+var v1AllowedAuthenticators = []string{
+	"org.apache.cassandra.auth.PasswordAuthenticator",
+	"com.instaclustr.cassandra.auth.SharedSecretAuthenticator",
+	"com.datastax.bdp.cassandra.auth.DseAuthenticator",
+	"io.aiven.cassandra.auth.AivenAuthenticator",
+	"com.ericsson.bss.cassandra.ecaudit.auth.AuditPasswordAuthenticator",
+	"com.amazon.helenus.auth.HelenusAuthenticator",
+	"com.ericsson.bss.cassandra.ecaudit.auth.AuditAuthenticator",
+	"com.scylladb.auth.SaslauthdAuthenticator",
+	"com.scylladb.auth.TransitionalAuthenticator",
+	"com.instaclustr.cassandra.auth.InstaclustrPasswordAuthenticator",
+}
 
 type CassandraDbClient interface {
 	GetSession(ctx context.Context) (*gocql.Session, error)
@@ -109,8 +124,9 @@ func (c *cassandraDbClient) createNewSession(ctx context.Context, classifier map
 		c.clusterConfig.Port = port
 		c.clusterConfig.Keyspace = keyspace
 		c.clusterConfig.Authenticator = &gocql.PasswordAuthenticator{
-			Username: username,
-			Password: password,
+			Username:              username,
+			Password:              password,
+			AllowedAuthenticators: slices.Clone(v1AllowedAuthenticators),
 		}
 		logger.Debug("Build gocql session for cassandra database with classifier %+v. Contact points: %s.", classifier, contactPoints)
 		session, err := c.clusterConfig.CreateSession()
